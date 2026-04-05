@@ -1,293 +1,312 @@
 # AI-Powered Digital Forensic System
 
-> A multimodal deepfake detection and forensic analysis framework that verifies the authenticity of digital media — videos, audio, and text — using state-of-the-art AI models, explainability tools, and digital forensics principles.
+A multimodal deepfake detection platform combining video, audio, and text analysis with a FastAPI backend and a React + TypeScript frontend.
 
 ---
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [System Architecture](#system-architecture)
-- [Project Structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Models & Techniques](#models--techniques)
-- [Explainability](#explainability)
-- [Digital Forensics Capabilities](#digital-forensics-capabilities)
-- [Dependencies](#dependencies)
+1. [Overview](#overview)
+2. [Architecture](#architecture)
+3. [Prerequisites](#prerequisites)
+4. [Project Structure](#project-structure)
+5. [Backend Setup](#backend-setup)
+   - [1. Create virtual environment](#1-create-virtual-environment)
+   - [2. Install dependencies](#2-install-dependencies)
+   - [3. Place model files](#3-place-model-files)
+   - [4. Run the FastAPI server](#4-run-the-fastapi-server)
+6. [Frontend Setup](#frontend-setup)
+   - [1. Install Node dependencies](#1-install-node-dependencies)
+   - [2. Environment variables](#2-environment-variables)
+   - [3. Run the dev server](#3-run-the-dev-server)
+7. [API Reference](#api-reference)
+8. [How the Pipeline Works](#how-the-pipeline-works)
+9. [Troubleshooting](#troubleshooting)
+10. [License](#license)
 
 ---
 
 ## Overview
 
-As AI-generated media becomes increasingly convincing, the need for robust, trustworthy detection systems is critical. This project addresses that challenge with a **comprehensive forensic analysis pipeline** that goes beyond simple detection.
+This system analyses media files (video, audio, PDF, DOCX, TXT) for signs of AI-generated content / deepfakes using:
 
-The system analyzes multimedia inputs across three modalities — **video, audio, and text** — and produces forensic-grade reports with full explainability. It is designed for use in digital forensics investigations, media verification, and research contexts.
+| Modality | Models |
+|----------|--------|
+| **Video** | Xception + Swin Transformer (frame-level) |
+| **Audio** | CRNN on log-mel spectrograms |
+| **Text** | RoBERTa + DeBERTa-v3 ensemble |
 
----
-
-## Key Features
-
-| Feature | Description |
-|---|---|
-| Video Deepfake Detection | Frame-level analysis using XceptionNet and Swin Transformer |
-| Audio Deepfake Detection | Temporal pattern analysis via CRNN on Log-Mel spectrograms |
-| AI Text Detection | RoBERTa & DeBERTa models to detect AI-generated writing |
-| Cross-Modal Forensics | ASR + OCR consistency scoring to catch dubbing and tampering |
-| Explainability | Grad-CAM heatmaps, attention maps, and human-readable explanations |
-| Forensic Integrity | SHA-256 hashing, chain-of-custody logging, metadata analysis |
-| Forensic Reports | Automated, evidence-traceable forensic report generation |
+Results are fused with a weighted combination, and a detailed PDF forensic report is generated per case — with chain-of-custody logging, GradCAM visualisations, and explainability outputs.
 
 ---
 
-## System Architecture
+## Architecture
 
 ```
-                          Input Source
-                               │
-                               ▼
-                   Data Cleaning and Sorting
-                               │
-          ┌────────────────────┼────────────────────┐
-          │                    │                    │
-          ▼                    ▼                    ▼
-  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
-  │ Video        │    │ Audio        │    │ Textual      │
-  │ Detector     │    │ Detector     │    │ Detector     │
-  │              │    │              │    │              │
-  │ Preprocessing│    │ Preprocessing│    │ Preprocessing│
-  │ - Frame      │    │ - Resampling │    │ - Tokeniz-   │
-  │   Extraction │    │ - Log-Mel    │    │   ation      │
-  │ - Face Det.  │    │   Spectrogram│    │ - Stopword   │
-  │   (MTCNN)    │    │              │    │   Removal    │
-  │ - Normaliz-  │    │              │    │ - Lemmatiz-  │
-  │   ation      │    │              │    │   ation      │
-  │              │    │              │    │              │
-  │ Models       │    │ Models       │    │ Models       │
-  │ - XceptionNet│    │ - CRNN on    │    │ - RoBERTa    │
-  │ - Swin       │    │   Spectrogram│    │ - DeBERTa    │
-  │   Transformer│    │              │    │              │
-  │              │    │              │    │              │
-  │ Explainabil. │    │ Explainabil. │    │ Explainabil. │
-  │ - Grad-CAM   │    │ - Grad-CAM   │    │ - Integrated │
-  │   Visualiz.  │    │   Heatmap    │    │   Gradients  │
-  │ - Attention  │    │ - Confidence │    │ - Confidence │
-  │   Rollout    │    │   Score      │    │   Score      │
-  │ - Confidence │    │              │    │              │
-  │   Score      │    │              │    │              │
-  └──────┬───────┘    └──────┬───────┘    └──────┬───────┘
-         │                   │                   │
-         └───────────────────┼───────────────────┘
-                             ▼
-              ┌──────────────────────────┐
-              │ Explainability Report    │
-              │ Generation               │
-              │ + SHA-256 Verification   │
-              └──────────────────────────┘
+input-canvas  (React + Vite + Tailwind)
+      │  HTTP (fetch)
+      ▼
+AI-Powered-Digital-Forensic-System
+  └── api.py          ← FastAPI server (this is what you run)
+  └── main.py         ← Core pipeline (called by api.py)
+  └── pipeline/       ← video / audio / text sub-pipelines
+  └── models/         ← trained model weights (.pth files)
+  └── input_pipeline/ ← file ingestion, OCR, ASR
+  └── explainability/ ← GradCAM, Integrated Gradients
+  └── report.py       ← PDF report generator
+  └── output/         ← per-case results (created at runtime)
 ```
+
+---
+
+## Prerequisites
+
+| Requirement | Version |
+|-------------|---------|
+| Python | 3.10 or 3.11 (recommended) |
+| Node.js | 18 + |
+| npm | 9 + |
+| CUDA (optional) | 11.8 or 12.1 for GPU acceleration |
+| ffmpeg | Required by Whisper ASR — [download](https://ffmpeg.org/download.html) |
+
+> **Windows note:** Add `ffmpeg` to your PATH after installing it.
 
 ---
 
 ## Project Structure
 
 ```
-AI-Powered-Digital-Forensic-System/
+project/
+├── AI-Powered-Digital-Forensic-System/   ← Python backend
+│   ├── api.py                            ← FastAPI server ← START HERE
+│   ├── main.py                           ← Pipeline entry point (CLI / API)
+│   ├── requirements.txt
+│   ├── models/
+│   │   ├── audio/
+│   │   │   └── CRNN_aug_best_model.pth   ← required
+│   │   ├── video/
+│   │   │   ├── xception/
+│   │   │   │   └── xceptionnet_best.pth  ← required
+│   │   │   └── swin/
+│   │   │       └── swin_best.pth         ← required
+│   │   └── text/
+│   │       └── config.json               ← required (points to model files)
+│   ├── pipeline/
+│   ├── input_pipeline/
+│   ├── explainability/
+│   ├── utils/
+│   ├── report.py
+│   └── output/                           ← created at runtime
 │
-├── main.py
-├── report.py
-├── hash_db.json
-├── requirements.txt
-│
-├── explainability/
-│   ├── audio_explainer.py
-│   ├── text_explainer.py
-│   └── video_explainer.py
-│
-├── input_pipeline/
-│   ├── __init__.py
-│   ├── asr.py
-│   ├── consistency.py
-│   ├── ingestion.py
-│   ├── metadata.py
-│   ├── ocr.py
-│   ├── subtitle_utils.py
-│   ├── video_processing.py
-│   ├── test_asr.py
-│   ├── test_ocr.py
-│   ├── test_pipeline.py
-│   └── text_strategy.py
-│
-├── models/
-│   ├── audio/
-│   │   ├── CRNN_aug_best_model.pth
-│   │   └── crnn_model.py
-│   ├── text/
-│   │   ├── config_loader.py
-│   │   ├── config.json
-│   │   ├── debert_best_model.pt
-│   │   └── robert_best_model.pt
-│   └── video/
-│       ├── swin/
-│       │   ├── inference.py
-│       │   └── swin_best.pth
-│       └── xception/
-│           ├── inference.py
-│           └── xceptionnet_best.pth
-│
-├── output/
-│   └── CASE_<timestamp>/
-│       ├── explainability/
-│       │   ├── _charts/
-│       │   │   ├── audio_segment_scores.png
-│       │   │   ├── gauge.png
-│       │   │   ├── modality_probs.png
-│       │   │   └── video_frame_scores.png
-│       │   ├── audio_explanation.json
-│       │   ├── audio_gradcam.png
-│       │   ├── audio_logmel.png
-│       │   ├── text_attribution.png
-│       │   ├── text_explanation.json
-│       │   ├── video_gradcam_grid.png
-│       │   └── video_swin_attention.png
-│       ├── extracted/
-│       │   ├── audio/
-│       │   └── frames/
-│       ├── input/
-│       ├── logs/
-│       │   └── chain_of_custody.json
-│       ├── metadata/
-│       │   └── metadata.json
-│       ├── report/
-│       │   └── report.pdf
-│       └── results/
-│           ├── audio_result.json
-│           ├── final_result.json
-│           ├── ingestion_result.json
-│           ├── text_result.json
-│           └── video_result.json
-│
-├── pipeline/
-│   ├── audio_pipeline.py
-│   ├── text_pipeline.py
-│   └── video_pipeline.py
-│
-└── utils/
-    └── case_manager.py
+└── input-canvas/                         ← React frontend
+    ├── src/
+    │   ├── lib/api.ts                    ← typed API client
+    │   ├── pages/
+    │   │   ├── Upload.tsx
+    │   │   ├── MyFiles.tsx
+    │   │   └── Reports.tsx
+    │   └── components/dashboard/
+    └── .env                              ← VITE_API_URL
 ```
 
 ---
 
-## Installation
+## Backend Setup
 
-### Prerequisites
+### 1. Create virtual environment
 
-- Python 3.10+
-- `ffmpeg` installed system-wide (required for audio/video processing)
-
-### Steps
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/A5J2003/AI-Powered-Digital-Forensic-System.git
+```powershell
 cd AI-Powered-Digital-Forensic-System
 
-# 2. (Recommended) Create a virtual environment
 python -m venv venv
-source venv/bin/activate        # On Windows: venv\Scripts\activate
+.\venv\Scripts\Activate.ps1        # PowerShell
+# or: .\venv\Scripts\activate.bat  # CMD
+```
 
-# 3. Install dependencies
+### 2. Install dependencies
+
+```powershell
 pip install -r requirements.txt
 ```
 
-> **Note:** Installing both TensorFlow and PyTorch together can be heavy. If you only need one detection modality, comment out the unused framework in `requirements.txt` before installing.
+> **GPU users:** Install a CUDA-compatible PyTorch wheel **before** running the above command.  
+> Visit [https://pytorch.org/get-started](https://pytorch.org/get-started) and copy the matching pip command, for example:
+> ```
+> pip install torch==2.2.2 torchvision==0.17.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cu118
+> ```
 
----
+### 3. Place model files
 
-## Usage
+The pipeline needs trained model weights. Place them at the exact paths below (relative to the backend root):
 
-Run the system by executing `main.py`:
-
-```bash
-python main.py
+```
+models/
+├── audio/
+│   └── CRNN_aug_best_model.pth
+├── video/
+│   ├── xception/
+│   │   └── xceptionnet_best.pth
+│   └── swin/
+│       └── swin_best.pth
+└── text/
+    └── config.json        ← must contain roberta_model_path, deberta_model_path, ensemble_weights
 ```
 
-Results and forensic reports will be saved to the `output/` directory.
+**Example `models/text/config.json`:**
+
+```json
+{
+  "roberta_model_path":  "models/text/roberta_best.pth",
+  "deberta_model_path":  "models/text/deberta_best.pth",
+  "ensemble_weights": {
+    "roberta": 0.5,
+    "deberta": 0.5
+  },
+  "max_length": 512
+}
+```
+
+### 4. Run the FastAPI server
+
+```powershell
+# From inside AI-Powered-Digital-Forensic-System/ with venv activated:
+uvicorn api:app --reload --port 8000
+```
+
+The server starts at **http://localhost:8000**.  
+Visit **http://localhost:8000/docs** for the interactive Swagger UI.
+
+> **Note:** The first request will take a few minutes because Whisper, EasyOCR and the deep learning models are loaded lazily on first use.
 
 ---
 
-## Models & Techniques
+## Frontend Setup
 
-### Video Deepfake Detection
-- **XceptionNet** — CNN-based spatial analysis of individual frames; excels at detecting GAN artifacts and pixel-level manipulations
-- **Swin Transformer** — Attention-based model that captures long-range spatial dependencies across frame patches
-- Frame-level anomaly scoring with temporal aggregation
+### 1. Install Node dependencies
 
-### Audio Deepfake Detection
-- **CRNN (CNN + RNN hybrid)** — Processes Log-Mel spectrogram representations of audio
-- Captures both local frequency patterns (CNN) and temporal sequences (RNN)
-- Temporal pattern analysis across the full audio timeline
+```powershell
+cd input-canvas
+npm install
+```
 
-### Text AI Detection
-- **RoBERTa** and **DeBERTa** transformers fine-tuned for AI-generated text classification
-- Detects statistical and stylistic patterns characteristic of LLM outputs
-- Outputs a confidence-based classification with token-level attribution (via Captum)
+### 2. Environment variables
 
-### Cross-Modal Consistency
-- **ASR (Automatic Speech Recognition)** — Transcribes audio track
-- **OCR (Optical Character Recognition)** — Extracts on-screen text from video frames
-- **Consistency scoring** — Flags mismatches between spoken content and visual text, indicating potential dubbing or content tampering
+The `.env` file already contains the backend URL. To use a different port, edit:
 
----
+```
+VITE_API_URL=http://localhost:8000
+```
 
-## Explainability
+### 3. Run the dev server
 
-Every detection decision is backed by visual and textual evidence:
+```powershell
+npm run dev
+```
 
-- **Video Explainer** (`video_explainer.py`) — Grad-CAM heatmaps highlighting frame regions that influenced the model's prediction, plus Swin Transformer attention maps
-- **Audio Explainer** (`audio_explainer.py`) — Highlights frequency-time regions in spectrograms that triggered detection
-- **Text Explainer** (`text_explainer.py`) — Token-level attribution showing which words drove the AI-text classification (via Captum)
-- **Human-readable Explanations** — Natural language summaries of findings, suitable for inclusion in forensic reports
+Open **http://localhost:5173** in your browser (or the port shown in the terminal).
 
 ---
 
-## Digital Forensics Capabilities
+## API Reference
 
-This system is built with forensic rigor, not just model accuracy:
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/health` | Heartbeat — returns `{ status: "ok" }` |
+| `POST` | `/analyze` | Upload a file (multipart/form-data, field name: `file`). Returns `{ job_id, filename, status }` |
+| `GET` | `/status/{job_id}` | Poll status: `pending` → `running` → `done` \| `error` |
+| `GET` | `/result/{job_id}` | Full JSON result (once status is `done`) |
+| `GET` | `/report/{job_id}` | Download PDF forensic report |
+| `GET` | `/jobs` | List all jobs (API session + CLI-run cases in `output/`) |
 
-| Capability | Details |
-|---|---|
-| **File Integrity** | SHA-256 hashing of all input files; hashes stored in `hash_db.json` |
-| **Case Management** | Evidence organisation and case tracking via `case_manager.py` |
-| **Metadata Extraction** | EXIF data, codec info, creation timestamps extracted via `metadata.py` |
-| **Cross-Modal Tamper Detection** | ASR-OCR consistency check (`consistency.py`) flags dubbing and splicing |
-| **Evidence Traceability** | All outputs are linked back to the original file hash and case record |
+### Example: upload a file with curl
 
----
-
-## Dependencies
-
-Key libraries used in this project:
-
-| Category | Libraries |
-|---|---|
-| Deep Learning | `tensorflow==2.16.1`, `torch==2.2.2`, `torchvision`, `torchaudio` |
-| Transformers | `transformers`, `captum`, `sentencepiece`, `accelerate` |
-| Video | `opencv-python`, `mtcnn`, `timm`, `pytorch-grad-cam` |
-| Audio | `librosa==0.10.2`, `soundfile`, `scipy` |
-| Document Parsing | `PyPDF2`, `python-docx`, `textract`, `Pillow` |
-| Visualization | `matplotlib`, `seaborn` |
-| Utilities | `numpy`, `pandas`, `scikit-learn`, `tqdm` |
-
-Install all with:
 ```bash
+curl -X POST http://localhost:8000/analyze \
+  -F "file=@path/to/video.mp4"
+```
+
+Response:
+```json
+{ "job_id": "abc123...", "filename": "video.mp4", "status": "pending" }
+```
+
+### Example: poll until done
+
+```bash
+curl http://localhost:8000/status/abc123...
+# { "job_id": "...", "status": "running" }
+
+curl http://localhost:8000/result/abc123...
+# Full result JSON
+```
+
+---
+
+## How the Pipeline Works
+
+```
+Upload file
+    │
+    ▼
+detect_file_type()
+    │
+    ├── video → extract frames, audio, OCR → run_video_pipeline + run_audio_pipeline + run_text_pipeline
+    ├── audio → run_audio_pipeline
+    └── text  → extract_text → run_text_pipeline
+    │
+    ▼
+fuse_results()  — weighted combination (Video 50%, Audio 30%, Text 20%)
+    │
+    ▼
+generate_report()  — PDF with GradCAM images, confidence gauges, chain-of-custody log
+    │
+    ▼
+output/<case_id>/
+    ├── input/          original file copy
+    ├── extracted/      audio, frames, text
+    ├── results/        JSON outputs
+    ├── explainability/ GradCAM / IG visualisations
+    ├── logs/           chain_of_custody.json
+    └── report/         forensic_report_<case_id>.pdf
+```
+
+---
+
+## Troubleshooting
+
+### `ModuleNotFoundError` on startup
+Make sure your venv is activated and all packages are installed:
+```powershell
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
+### `ffmpeg not found` error (Whisper)
+Install ffmpeg and add it to your PATH:
+- Windows: https://www.gyan.dev/ffmpeg/builds/ → download `ffmpeg-release-essentials.zip`
+- Unzip, copy `bin/ffmpeg.exe` to a folder in your PATH (e.g. `C:\Windows\System32\`)
+
+### CORS errors in the browser
+Check that `VITE_API_URL` in `input-canvas/.env` matches the port uvicorn is running on. The FastAPI server allows `localhost:5173` and `localhost:8080` by default.
+
+### Model file not found
+Verify your `models/text/config.json` has correct relative paths (relative to the backend root, where you run `uvicorn`).
+
+### GPU / CUDA issues
+To run on CPU only, PyTorch will fall back automatically. If you see CUDA errors, either install a compatible CUDA version or uninstall GPU PyTorch and reinstall the CPU version:
+```
+pip install torch==2.2.2 torchvision==0.17.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+```
+
+### Port already in use
+Change the uvicorn port:
+```powershell
+uvicorn api:app --reload --port 8001
+```
+Then update `VITE_API_URL=http://localhost:8001` in `input-canvas/.env`.
+
 ---
 
+## License
 
-
----
-
-<p align="center">Built for truth in a world of synthetic media.</p>
+This project is for academic / research purposes. All model weights must be obtained and used in compliance with their respective licenses.
